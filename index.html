@@ -173,9 +173,9 @@
   </div>
 
   <div class="section">
-    <h2>Export</h2>
+    <h2>Bid Package</h2>
     <div class="btn-grid">
-      <button class="mini-btn accent" type="button" id="btn-export-obj" style="grid-column: span 2;">Download Visible 3D Model (.OBJ)</button>
+      <a class="mini-btn accent" href="./garage_room_bid_spec.pdf" download="Garage_Room_17x12_Bid_Spec.pdf" target="_blank" rel="noopener" style="grid-column: span 2; text-decoration: none; display: block;">Download Scope &amp; Drawing (PDF)</a>
     </div>
   </div>
 
@@ -215,7 +215,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/OBJExporter.js"></script>
 <script>
 (function () {
   if (typeof THREE === 'undefined' || !THREE.OrbitControls) {
@@ -989,23 +988,6 @@
   const drawer = document.getElementById('drawer');
   document.getElementById('drawer-toggle').addEventListener('click', () => {
     drawer.classList.toggle('collapsed');
-  });
-
-  // OBJ export
-  document.getElementById('btn-export-obj').addEventListener('click', () => {
-    if (!THREE.OBJExporter) return;
-    const exporter = new THREE.OBJExporter();
-    const exportGroup = new THREE.Group();
-    [gExisting, gBeams, gFraming, gJoists, gInsul, gOsbIn, gOsbExt, gOsbCeil].forEach((g) => {
-      if (g.visible) exportGroup.add(g.clone(true));
-    });
-    const objText = exporter.parse(exportGroup);
-    const blob = new Blob([objText], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'garage_room_17x12.obj';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
   // Resize & Animate
