@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>17' × 12' Garage Corner Room — Interactive 3D Contractor Planner</title>
+<style>
+  :root {
+    --bg: #15181c;
+    --panel: rgba(24, 29, 36, 0.92);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #eef1f5;
+    --muted: #9aa5b4;
+    --accent: #f59e0b;
+    --accent-hover: #fbbf24;
+    --ok: #34d399;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+
+  /* Header badge */
+  .title-bar {
+    position: fixed; top: 14px; left: 14px; z-index: 10;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); border-radius: 10px;
+    padding: 10px 14px; max-width: 340px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .title-bar h1 {
+    margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.2px;
+  }
+  .title-bar p {
+    margin: 3px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.35;
+  }
+
+  /* Stage bar (bottom center) */
+  .stage-bar {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); border-radius: 12px; padding: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); max-width: calc(100% - 28px);
+  }
+  .stage-btn {
+    border: 1px solid transparent; background: transparent; color: var(--text);
+    font-size: 12px; font-weight: 600; padding: 7px 11px; border-radius: 8px;
+    cursor: pointer; transition: 0.15s ease; white-space: nowrap;
+  }
+  .stage-btn:hover { background: rgba(255,255,255,0.08); }
+  .stage-btn.active {
+    background: var(--accent); color: #161616;
+  }
+
+  /* Right collapsible control drawer */
+  .drawer-toggle {
+    position: fixed; top: 14px; right: 14px; z-index: 12;
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 600;
+    cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  }
+  .drawer-toggle:hover { border-color: var(--accent); }
+
+  .drawer {
+    position: fixed; top: 56px; right: 14px; bottom: 72px; width: 295px; z-index: 11;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); border-radius: 12px;
+    padding: 12px 14px; overflow-y: auto;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+  .drawer.collapsed {
+    transform: translateX(320px); opacity: 0; pointer-events: none;
+  }
+  .section { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+  .section h2 {
+    margin: 0 0 8px; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.7px; color: var(--accent);
+  }
+
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .mini-btn {
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    color: var(--text); font-size: 11.5px; padding: 6px 8px; border-radius: 7px;
+    cursor: pointer; text-align: center; transition: 0.15s ease;
+  }
+  .mini-btn:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28); }
+  .mini-btn.accent {
+    background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.5); color: #fde68a;
+  }
+  .mini-btn.accent:hover { background: rgba(245,158,11,0.28); }
+
+  .chk-list { display: flex; flex-direction: column; gap: 6px; }
+  label.chk {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+    cursor: pointer; user-select: none; color: #e2e8f0;
+  }
+  label.chk input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+
+  .spec-list { margin: 0; padding-left: 16px; font-size: 11.5px; line-height: 1.42; color: #d6dde6; }
+  .spec-list li { margin-bottom: 5px; }
+  .spec-note {
+    font-size: 11px; line-height: 1.4; color: #cbd5e1;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; margin-top: 8px;
+  }
+  .spec-note strong { color: #fde68a; }
+
+  .hint {
+    position: fixed; left: 14px; bottom: 72px; z-index: 9;
+    font-size: 11px; color: var(--muted); background: rgba(20,24,30,0.75);
+    padding: 5px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.08);
+    pointer-events: none;
+  }
+
+  .err-banner {
+    display: none; position: fixed; inset: 0; z-index: 99;
+    background: #15181c; color: #f8fafc; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  .err-banner.show { display: flex; }
+
+  @media (max-width: 720px) {
+    .drawer { width: calc(100% - 28px); top: auto; bottom: 118px; max-height: 45vh; }
+    .hint { display: none; }
+    .title-bar { max-width: calc(100% - 120px); padding: 8px 10px; }
+    .title-bar h1 { font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap"></div>
+
+<div class="title-bar">
+  <h1>17' × 12' Garage Room Enclosure</h1>
+  <p>8'-0" Ceiling &bull; Corner of 25'×25' Garage &bull; Modeled from site photos &amp; bid spec v10</p>
+</div>
+
+<button class="drawer-toggle" id="drawer-toggle" type="button">Controls &amp; Bid Specs</button>
+
+<div class="drawer" id="drawer">
+  <div class="section">
+    <h2>Camera Views</h2>
+    <div class="btn-grid">
+      <button class="mini-btn" type="button" data-view="garage">Door Wall (Garage)</button>
+      <button class="mini-btn" type="button" data-view="bid">Bid View (v10)</button>
+      <button class="mini-btn" type="button" data-view="inside">Inside Room</button>
+      <button class="mini-btn" type="button" data-view="top">Top-Down Plan</button>
+      <button class="mini-btn" type="button" data-view="exterior">Exterior Siding</button>
+      <button class="mini-btn accent" type="button" id="btn-door">Open Door</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Layers &amp; Visibility</h2>
+    <div class="chk-list">
+      <label class="chk"><input type="checkbox" id="chk-garage" checked /> 25'×25' Garage Context &amp; Ext. Door</label>
+      <label class="chk"><input type="checkbox" id="chk-beams" checked /> Existing Header &amp; 2 Support Posts</label>
+      <label class="chk"><input type="checkbox" id="chk-framing" checked /> New 2×4 Wall Framing &amp; Sill Plate</label>
+      <label class="chk"><input type="checkbox" id="chk-joists" checked /> 2×6 Ceiling Joists</label>
+      <label class="chk"><input type="checkbox" id="chk-insul" /> Insulation (All 4 Walls &amp; Ceiling)</label>
+      <label class="chk"><input type="checkbox" id="chk-osb-in" /> 7/16" OSB — Interior (All 4 Walls)</label>
+      <label class="chk"><input type="checkbox" id="chk-osb-ext" /> 7/16" OSB — Exterior (2 New Walls)</label>
+      <label class="chk"><input type="checkbox" id="chk-osb-ceil" /> 7/16" OSB — Ceiling Underside</label>
+      <label class="chk"><input type="checkbox" id="chk-labels" checked /> Dimensions &amp; Wall Labels</label>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Export</h2>
+    <div class="btn-grid">
+      <button class="mini-btn accent" type="button" id="btn-export-obj" style="grid-column: span 2;">Download Visible 3D Model (.OBJ)</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Scope of Work (Bid Spec v10)</h2>
+    <ol class="spec-list">
+      <li><strong>Base:</strong> Bottom Sill Plate on 2 new walls only (existing walls already framed).</li>
+      <li><strong>Framing:</strong> 2×4 framing for 2 new walls only, tied into existing exterior walls.</li>
+      <li><strong>Ceiling:</strong> 2×6 ceiling joists spanning 12' (no center beam/post inside room).</li>
+      <li><strong>Door:</strong> 36" × 80" rough opening; handle on left, hinged right to open toward 12' wall.</li>
+      <li><strong>Insulation:</strong> All 4 walls &amp; ceiling.</li>
+      <li><strong>Sheathing:</strong> 7/16" OSB on ceiling underside &amp; walls — existing walls <em>inside only</em>; new walls <em>both sides</em>.</li>
+    </ol>
+    <div class="spec-note">
+      <strong>Painting:</strong> Room will NOT be painted by contractor; owner will paint.<br />
+      <strong>Sealing:</strong> Room must be sealed for workspace use.<br />
+      <strong>Structure:</strong> Other side of new walls faces 25'×25' garage. On door wall, <strong>two existing support posts &amp; main header beam remain</strong>.
+    </div>
+  </div>
+</div>
+
+<div class="hint">Drag to orbit &bull; Scroll to zoom &bull; Right-drag to pan</div>
+
+<div class="stage-bar" id="stage-bar">
+  <button class="stage-btn" type="button" data-stage="1">1. Existing Garage</button>
+  <button class="stage-btn active" type="button" data-stage="2">2. Framing &amp; Door</button>
+  <button class="stage-btn" type="button" data-stage="3">3. Insulated</button>
+  <button class="stage-btn" type="button" data-stage="4">4. Completed OSB (Unpainted)</button>
+</div>
+
+<div class="err-banner" id="err-banner">
+  <div>
+    <h2>3D Library Could Not Load</h2>
+    <p>Please check your internet connection to load Three.js from cdn.jsdelivr.net and refresh the page.</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/OBJExporter.js"></script>
+<script>
+(function () {
+  if (typeof THREE === 'undefined' || !THREE.OrbitControls) {
+    document.getElementById('err-banner').classList.add('show');
+    return;
+  }
+
+  // =========================================================================
+  // Dimensions (1 unit = 1 foot; Room sits in corner x:[0..17], z:[0..12])
+  // =========================================================================
+  const GARAGE_W = 25;
+  const GARAGE_D = 25;
+  const ROOM_L = 17;          // along X (existing back wall & new door wall)
+  const ROOM_W = 12;          // along Z (existing left side wall & new wall next to door)
+  const WALL_H = 8.0;         // 8'-0" ceiling height
+  const STUD_W = 1.5 / 12;    // 1.5"
+  const STUD_D = 3.5 / 12;    // 3.5"
+  const PLATE_H = 1.5 / 12;   // 1.5"
+  const OSB_T = 0.04;         // visual thickness for 7/16" OSB (~0.44")
+  const JOIST_H = 5.5 / 12;   // 2x6 actual 5.5"
+
+  // Windows (3' x 3', sill at 3'-6")
+  // Back existing wall (z=0): 12" (1.0') left of new 12' wall (x=17) -> x in [13, 16]
+  const BACK_WIN = { x0: 13.0, x1: 16.0, y0: 3.5, y1: 6.5 };
+  // Side existing wall (x=0): centered-left matching garage photos -> z in [4.2, 7.2]
+  const SIDE_WIN = { z0: 4.2, z1: 7.2, y0: 3.5, y1: 6.5 };
+
+  // Door on new 17' wall (z=12): 36" x 80" (3.0' x 6.67'), just left of the 12' corner post
+  // Viewed from garage (+Z looking -Z): left = x0 (12.6), right = x1 (15.6)
+  // Handle on LEFT (x=12.6), hinged on RIGHT (x=15.6), swings inward (-Z) toward 12' wall
+  const DOOR = { x0: 12.6, x1: 15.6, h: 80 / 12 };
+
+  // Two existing structural support posts remaining on door wall (z=12)
+  // Second post sits on the right side of the new door near the 12' wall corner
+  const POST_SIZE = 0.46; // ~5.5" aged doubled/heavy timber post
+  const POST_XS = [4.6, 16.5];
+
+  // =========================================================================
+  // Procedural Textures (matched to uploaded real garage photos)
+  // =========================================================================
+  function makeCanvas(w, h, fn) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    fn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  function seededRand(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  // Concrete slab texture
+  const texConcrete = makeCanvas(512, 512, (ctx, w, h) => {
+    const r = seededRand(11);
+    ctx.fillStyle = '#9fa19d';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6500; i++) {
+      const x = r() * w, y = r() * h, rad = 0.5 + r() * 3.5;
+      const v = 132 + Math.floor(r() * 48);
+      ctx.fillStyle = `rgba(${v},${v},${v - 2},0.16)`;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(70,72,68,0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+  });
+  texConcrete.repeat.set(4, 4);
+
+  // Dark weathered horizontal wood sheathing (existing garage interior walls, Photos 2-4, 6)
+  const texOldPlanks = makeCanvas(512, 512, (ctx, w, h) => {
+    const r = seededRand(22);
+    const rows = 8;
+    const rh = h / rows;
+    for (let i = 0; i < rows; i++) {
+      const base = 78 + Math.floor(r() * 28);
+      ctx.fillStyle = `rgb(${base + 18}, ${base - 4}, ${base - 24})`;
+      ctx.fillRect(0, i * rh, w, rh);
+      for (let g = 0; g < 65; g++) {
+        const y = i * rh + r() * rh;
+        const d = Math.floor((r() - 0.5) * 34);
+        ctx.strokeStyle = `rgba(${Math.max(20, base + 12 + d)}, ${Math.max(15, base - 8 + d)}, ${Math.max(10, base - 26 + d)}, 0.45)`;
+        ctx.lineWidth = 1 + r() * 2;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y + (r() - 0.5) * 3); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(24,14,8,0.8)';
+      ctx.fillRect(0, i * rh, w, 2.5);
+    }
+  });
+  texOldPlanks.repeat.set(2, 1.5);
+
+  // Cream/beige vertical T1-11 exterior siding (Photo 5)
+  const texT111 = makeCanvas(512, 512, (ctx, w, h) => {
+    const r = seededRand(33);
+    ctx.fillStyle = '#ddd7c2';
+    ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 4) {
+      const d = Math.floor((r() - 0.5) * 14);
+      ctx.fillStyle = `rgba(${212 + d},${206 + d},${184 + d},0.45)`;
+      ctx.fillRect(x, 0, 3, h);
+    }
+    const grooves = 8;
+    for (let i = 0; i < grooves; i++) {
+      const gx = i * (w / grooves);
+      ctx.fillStyle = 'rgba(130,122,98,0.65)';
+      ctx.fillRect(gx, 0, 4, h);
+      ctx.fillStyle = 'rgba(255,252,240,0.35)';
+      ctx.fillRect(gx + 4, 0, 2, h);
+    }
+  });
+  texT111.repeat.set(3, 1);
+
+  // New pine lumber (2x4 studs, plates, 2x6 joists)
+  const texPine = makeCanvas(256, 256, (ctx, w, h) => {
+    const r = seededRand(44);
+    ctx.fillStyle = '#d8b482';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      const x = r() * w;
+      const d = Math.floor((r() - 0.5) * 28);
+      ctx.strokeStyle = `rgba(${200 + d},${160 + d},${110 + d},0.42)`;
+      ctx.lineWidth = 1 + r() * 2;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (r() - 0.5) * 4, h); ctx.stroke();
+    }
+  });
+
+  // Aged heavy timber (existing main header & 2 support posts, Photos 1 & 4)
+  const texAgedTimber = makeCanvas(256, 256, (ctx, w, h) => {
+    const r = seededRand(55);
+    ctx.fillStyle = '#7b5538';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 110; i++) {
+      const x = r() * w;
+      const d = Math.floor((r() - 0.5) * 32);
+      ctx.strokeStyle = `rgba(${104 + d},${68 + d},${42 + d},0.5)`;
+      ctx.lineWidth = 1 + r() * 2.5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (r() - 0.5) * 3, h); ctx.stroke();
+    }
+  });
+
+  // Existing slightly weathered wall studs (matching Photos 2, 4, 6)
+  const texOldStud = makeCanvas(256, 256, (ctx, w, h) => {
+    const r = seededRand(66);
+    ctx.fillStyle = '#b48d5d';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 80; i++) {
+      const x = r() * w;
+      const d = Math.floor((r() - 0.5) * 30);
+      ctx.strokeStyle = `rgba(${162 + d},${124 + d},${80 + d},0.45)`;
+      ctx.lineWidth = 1 + r() * 2;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (r() - 0.5) * 3, h); ctx.stroke();
+    }
+  });
+
+  // Pink fiberglass batt insulation
+  const texInsul = makeCanvas(256, 256, (ctx, w, h) => {
+    const r = seededRand(77);
+    ctx.fillStyle = '#e7a4b4';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2200; i++) {
+      const x = r() * w, y = r() * h, len = 6 + r() * 14, ang = r() * Math.PI;
+      const pick = r();
+      ctx.strokeStyle = pick < 0.5 ? 'rgba(248,200,212,0.5)' : 'rgba(196,118,140,0.4)';
+      ctx.lineWidth = 1 + r() * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+  });
+  texInsul.repeat.set(2, 2);
+
+  // Raw 7/16" OSB waferboard (unpainted)
+  const texOSB = makeCanvas(512, 512, (ctx, w, h) => {
+    const r = seededRand(88);
+    ctx.fillStyle = '#c8a773';
+    ctx.fillRect(0, 0, w, h);
+    const palette = ['#b7925c', '#d5b682', '#a8814d', '#dfc494', '#9e7845'];
+    for (let i = 0; i < 2600; i++) {
+      ctx.save();
+      ctx.translate(r() * w, r() * h);
+      ctx.rotate(r() * Math.PI);
+      ctx.fillStyle = palette[Math.floor(r() * palette.length)];
+      ctx.globalAlpha = 0.72;
+      ctx.fillRect(-10 - r() * 12, -3 - r() * 4, 16 + r() * 22, 5 + r() * 7);
+      ctx.restore();
+    }
+    // Subtle 4'x8' panel seam line
+    ctx.globalAlpha = 0.25;
+    ctx.strokeStyle = '#5c4322';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, w - 2, h - 2);
+  });
+  texOSB.repeat.set(2, 1);
+
+  // PT (pressure-treated) sill plate greenish tint
+  const texPT = makeCanvas(256, 256, (ctx, w, h) => {
+    const r = seededRand(99);
+    ctx.fillStyle = '#8d9b6f';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 80; i++) {
+      const y = r() * h;
+      ctx.strokeStyle = `rgba(92,108,68,0.35)`;
+      ctx.lineWidth = 1 + r() * 2;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+  });
+
+  // Materials
+  const matConcrete = new THREE.MeshStandardMaterial({ map: texConcrete, roughness: 0.92, metalness: 0.02 });
+  const matOldPlanks = new THREE.MeshStandardMaterial({ map: texOldPlanks, roughness: 0.9, side: THREE.DoubleSide });
+  const matT111 = new THREE.MeshStandardMaterial({ map: texT111, roughness: 0.88, side: THREE.DoubleSide });
+  const matOldStud = new THREE.MeshStandardMaterial({ map: texOldStud, roughness: 0.86 });
+  const matPine = new THREE.MeshStandardMaterial({ map: texPine, roughness: 0.8 });
+  const matPT = new THREE.MeshStandardMaterial({ map: texPT, roughness: 0.88 });
+  const matAgedTimber = new THREE.MeshStandardMaterial({ map: texAgedTimber, roughness: 0.88 });
+  const matInsul = new THREE.MeshStandardMaterial({ map: texInsul, roughness: 1.0, transparent: true, opacity: 0.95 });
+  const matOSB = new THREE.MeshStandardMaterial({ map: texOSB, roughness: 0.85, side: THREE.DoubleSide });
+  const matTrimBrown = new THREE.MeshStandardMaterial({ color: 0x6f4a32, roughness: 0.78 });
+  const matAwning = new THREE.MeshStandardMaterial({ color: 0xc8c7c0, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
+  const matGlass = new THREE.MeshStandardMaterial({ color: 0x8fb3c8, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  const matDoor = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.65 });
+  const matDoorPanel = new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.7 });
+  const matMetal = new THREE.MeshStandardMaterial({ color: 0x8a929b, roughness: 0.3, metalness: 0.75 });
+
+  // =========================================================================
+  // Scene, Camera, Renderer, Lights
+  // =========================================================================
+  const wrap = document.getElementById('canvas-wrap');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1f252d);
+  scene.fog = new THREE.Fog(0x1f252d, 55, 115);
+
+  const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.2, 200);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  wrap.appendChild(renderer.domElement);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.minDistance = 4;
+  controls.maxDistance = 65;
+
+  // Lighting
+  scene.add(new THREE.HemisphereLight(0xf6f8fc, 0x484d54, 0.85));
+  const dirLight = new THREE.DirectionalLight(0xfff6e5, 0.95);
+  dirLight.position.set(22, 34, 26);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.camera.near = 5;
+  dirLight.shadow.camera.far = 90;
+  dirLight.shadow.camera.left = -26;
+  dirLight.shadow.camera.right = 26;
+  dirLight.shadow.camera.top = 26;
+  dirLight.shadow.camera.bottom = -26;
+  dirLight.shadow.bias = -0.0005;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0xc8dcf5, 0.35);
+  fillLight.position.set(-20, 14, -18);
+  scene.add(fillLight);
+
+  // Groups for layer toggles
+  const gGarage = new THREE.Group(); gGarage.name = 'GarageContext';
+  const gExisting = new THREE.Group(); gExisting.name = 'ExistingWalls';
+  const gBeams = new THREE.Group(); gBeams.name = 'ExistingHeaderAndPosts';
+  const gFraming = new THREE.Group(); gFraming.name = 'NewFramingAndDoor';
+  const gJoists = new THREE.Group(); gJoists.name = 'CeilingJoists';
+  const gInsul = new THREE.Group(); gInsul.name = 'Insulation';
+  const gOsbIn = new THREE.Group(); gOsbIn.name = 'OSB_Interior';
+  const gOsbExt = new THREE.Group(); gOsbExt.name = 'OSB_NewWallExterior';
+  const gOsbCeil = new THREE.Group(); gOsbCeil.name = 'OSB_Ceiling';
+  const gLabels = new THREE.Group(); gLabels.name = 'Labels';
+
+  scene.add(gGarage, gExisting, gBeams, gFraming, gJoists, gInsul, gOsbIn, gOsbExt, gOsbCeil, gLabels);
+
+  function addBox(parent, w, h, d, x, y, z, mat, cast = true, recv = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = recv;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Ground lawn / outside apron
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(140, 140),
+    new THREE.MeshStandardMaterial({ color: 0x3b4837, roughness: 1.0 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(12.5, -0.06, 12.5);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // 25' x 25' Garage Concrete Slab
+  const slab = addBox(gGarage, GARAGE_W, 0.25, GARAGE_D, GARAGE_W / 2, -0.125, GARAGE_D / 2, matConcrete, false, true);
+  // Subtle slab outline border for the 17'x12' room footprint
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.7 });
+  const fpPts = [
+    new THREE.Vector3(0, 0.015, 12),
+    new THREE.Vector3(17, 0.015, 12),
+    new THREE.Vector3(17, 0.015, 0)
+  ];
+  gGarage.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fpPts), lineMat));
+
+  // Low cutaway ghost walls for remaining 25'x25' garage context
+  const matGhostExt = new THREE.MeshStandardMaterial({ color: 0x8b8677, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
+  addBox(gGarage, 0.2, 2.2, 6.5, 0, 1.1, 21.75, matGhostExt, false, false); // continue left wall past ext door (z:18.5..25)
+  addBox(gGarage, 0.2, 2.2, 25, 25, 1.1, 12.5, matGhostExt, false, false); // far right garage wall
+  addBox(gGarage, 25, 2.2, 0.2, 12.5, 1.1, 25, matGhostExt, false, false); // front garage wall
+
+  // Garage floor subtle grid lines
+  const grid = new THREE.GridHelper(25, 25, 0x555b62, 0x3b4046);
+  grid.position.set(12.5, 0.008, 12.5);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.28;
+  gGarage.add(grid);
+
+  // =========================================================================
+  // Existing 2 Exterior Walls (Back z=0, Left x=0)
+  // =========================================================================
+  function buildWindow(parent, cx, cy, cz, isAlongX) {
+    const wg = new THREE.Group();
+    wg.position.set(cx, cy, cz);
+    if (!isAlongX) wg.rotation.y = Math.PI / 2;
+
+    // Glass pane
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 2.85), matGlass);
+    wg.add(glass);
+
+    // Horizontal meeting rail
+    addBox(wg, 2.9, 0.12, 0.12, 0, 0, 0, matTrimBrown, false, false);
+
+    // Exterior & interior perimeter frame (3' x 3')
+    addBox(wg, 3.2, 0.18, 0.52, 0, -1.5, 0, matTrimBrown); // sill
+    addBox(wg, 3.2, 0.18, 0.52, 0, 1.5, 0, matTrimBrown);  // head
+    addBox(wg, 0.18, 3.0, 0.52, -1.5, 0, 0, matTrimBrown); // left
+    addBox(wg, 0.18, 3.0, 0.52, 1.5, 0, 0, matTrimBrown);  // right
+
+    // Ribbed metal exterior awning on -Z side (matches Photo 5)
+    const awning = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.9), matAwning);
+    awning.rotation.x = Math.PI * 0.24;
+    awning.position.set(0, 1.85, -0.78);
+    awning.castShadow = true;
+    wg.add(awning);
+    // Awning side cheeks
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(0, 0);
+    cheekShape.lineTo(1.25, -0.95);
+    cheekShape.lineTo(0, -0.95);
+    cheekShape.closePath();
+    const cheekGeo = new THREE.ShapeGeometry(cheekShape);
+    [-1.9, 1.9].forEach((ox) => {
+      const c = new THREE.Mesh(cheekGeo, matAwning);
+      c.rotation.y = Math.PI / 2;
+      c.position.set(ox, 2.48, -0.15);
+      wg.add(c);
+    });
+
+    parent.add(wg);
+  }
+
+  // Helper to build wall panels around a rectangular cutout (width W, height H, opening [u0..u1, v0..v1])
+  function addRectWithHole(parent, u0, u1, v0, v1, W, H, thick, placeFn, mat) {
+    // Bottom strip
+    if (v0 > 0) placeFn(parent, 0, W, 0, v0, thick, mat);
+    // Top strip
+    if (v1 < H) placeFn(parent, 0, W, v1, H, thick, mat);
+    // Left strip
+    if (u0 > 0) placeFn(parent, 0, u0, v0, v1, thick, mat);
+    // Right strip
+    if (u1 < W) placeFn(parent, u1, W, v0, v1, thick, mat);
+  }
+
+  const placeBackZ = (z) => (parent, x0, x1, y0, y1, t, mat) =>
+    addBox(parent, x1 - x0, y1 - y0, t, (x0 + x1) / 2, (y0 + y1) / 2, z, mat);
+
+  const placeSideX = (x) => (parent, z0, z1, y0, y1, t, mat) =>
+    addBox(parent, t, y1 - y0, z1 - z0, x, (y0 + y1) / 2, (z0 + z1) / 2, mat);
+
+  // Back Existing Wall (z=0, x:[0..17])
+  addRectWithHole(gExisting, BACK_WIN.x0, BACK_WIN.x1, BACK_WIN.y0, BACK_WIN.y1, ROOM_L, WALL_H, 0.08, placeBackZ(-0.18), matT111);
+  addRectWithHole(gExisting, BACK_WIN.x0, BACK_WIN.x1, BACK_WIN.y0, BACK_WIN.y1, ROOM_L, WALL_H, 0.06, placeBackZ(-0.11), matOldPlanks);
+  // Existing plates & studs on back wall
+  addBox(gExisting, ROOM_L, PLATE_H, STUD_D, ROOM_L / 2, PLATE_H / 2, STUD_D / 2 - 0.08, matOldStud);
+  addBox(gExisting, ROOM_L, PLATE_H * 2, STUD_D, ROOM_L / 2, WALL_H - PLATE_H, STUD_D / 2 - 0.08, matOldStud);
+  for (let x = 0; x <= ROOM_L + 0.01; x += 16 / 12) {
+    const sx = Math.min(x, ROOM_L - STUD_W / 2);
+    if (sx > BACK_WIN.x0 + 0.08 && sx < BACK_WIN.x1 - 0.08) {
+      // Cripple studs below & above window
+      addBox(gExisting, STUD_W, BACK_WIN.y0 - PLATE_H, STUD_D, sx, (BACK_WIN.y0 + PLATE_H) / 2, STUD_D / 2 - 0.08, matOldStud);
+      addBox(gExisting, STUD_W, WALL_H - 2 * PLATE_H - BACK_WIN.y1, STUD_D, sx, (BACK_WIN.y1 + WALL_H - 2 * PLATE_H) / 2, STUD_D / 2 - 0.08, matOldStud);
+    } else {
+      addBox(gExisting, STUD_W, WALL_H - 3 * PLATE_H, STUD_D, sx, WALL_H / 2 - PLATE_H / 2, STUD_D / 2 - 0.08, matOldStud);
+    }
+  }
+  buildWindow(gExisting, (BACK_WIN.x0 + BACK_WIN.x1) / 2, (BACK_WIN.y0 + BACK_WIN.y1) / 2, -0.02, true);
+
+  // Side Existing Wall (x=0, z:[0..12])
+  addRectWithHole(gExisting, SIDE_WIN.z0, SIDE_WIN.z1, SIDE_WIN.y0, SIDE_WIN.y1, ROOM_W, WALL_H, 0.08, placeSideX(-0.18), matT111);
+  addRectWithHole(gExisting, SIDE_WIN.z0, SIDE_WIN.z1, SIDE_WIN.y0, SIDE_WIN.y1, ROOM_W, WALL_H, 0.06, placeSideX(-0.11), matOldPlanks);
+  addBox(gExisting, STUD_D, PLATE_H, ROOM_W, STUD_D / 2 - 0.08, PLATE_H / 2, ROOM_W / 2, matOldStud);
+  addBox(gExisting, STUD_D, PLATE_H * 2, ROOM_W, STUD_D / 2 - 0.08, WALL_H - PLATE_H, ROOM_W / 2, matOldStud);
+  for (let z = 0; z <= ROOM_W + 0.01; z += 16 / 12) {
+    const sz = Math.min(z, ROOM_W - STUD_W / 2);
+    if (sz > SIDE_WIN.z0 + 0.08 && sz < SIDE_WIN.z1 - 0.08) {
+      addBox(gExisting, STUD_D, SIDE_WIN.y0 - PLATE_H, STUD_W, STUD_D / 2 - 0.08, (SIDE_WIN.y0 + PLATE_H) / 2, sz, matOldStud);
+      addBox(gExisting, STUD_D, WALL_H - 2 * PLATE_H - SIDE_WIN.y1, STUD_W, STUD_D / 2 - 0.08, (SIDE_WIN.y1 + WALL_H - 2 * PLATE_H) / 2, sz, matOldStud);
+    } else {
+      addBox(gExisting, STUD_D, WALL_H - 3 * PLATE_H, STUD_W, STUD_D / 2 - 0.08, WALL_H / 2 - PLATE_H / 2, sz, matOldStud);
+    }
+  }
+  buildWindow(gExisting, -0.02, (SIDE_WIN.y0 + SIDE_WIN.y1) / 2, (SIDE_WIN.z0 + SIDE_WIN.z1) / 2, false);
+
+  // =========================================================================
+  // Existing Garage Exterior Man-Door Next to Room (part of gGarage, Photo 5)
+  // Full 8' wall extension along x=0, z:[12..18.5] with door at z:[13.5..16.5]
+  // =========================================================================
+  const EXT_WALL_Z0 = 12.0;
+  const EXT_WALL_LEN = 6.5; // z: 12.0..18.5
+  const EXT_DOOR = { z0: 1.5, z1: 4.5, h: 80 / 12 }; // local z relative to EXT_WALL_Z0 -> world z: 13.5..16.5
+  const extWallGrp = new THREE.Group();
+  extWallGrp.position.set(0, 0, EXT_WALL_Z0);
+  gGarage.add(extWallGrp);
+
+  // Cream T1-11 exterior siding (-X) & dark horizontal wood backing (+X)
+  addRectWithHole(extWallGrp, EXT_DOOR.z0, EXT_DOOR.z1, 0, EXT_DOOR.h, EXT_WALL_LEN, WALL_H, 0.08, placeSideX(-0.18), matT111);
+  addRectWithHole(extWallGrp, EXT_DOOR.z0, EXT_DOOR.z1, 0, EXT_DOOR.h, EXT_WALL_LEN, WALL_H, 0.06, placeSideX(-0.11), matOldPlanks);
+  // Existing sill plate, double top plate & studs in wall extension
+  addBox(extWallGrp, STUD_D, PLATE_H, EXT_DOOR.z0, STUD_D / 2 - 0.08, PLATE_H / 2, EXT_DOOR.z0 / 2, matOldStud);
+  addBox(extWallGrp, STUD_D, PLATE_H, EXT_WALL_LEN - EXT_DOOR.z1, STUD_D / 2 - 0.08, PLATE_H / 2, (EXT_DOOR.z1 + EXT_WALL_LEN) / 2, matOldStud);
+  addBox(extWallGrp, STUD_D, PLATE_H * 2, EXT_WALL_LEN, STUD_D / 2 - 0.08, WALL_H - PLATE_H, EXT_WALL_LEN / 2, matOldStud);
+  [0.06, 1.38, 4.62, 6.42].forEach((sz) => {
+    addBox(extWallGrp, STUD_D, WALL_H - 3 * PLATE_H, STUD_W, STUD_D / 2 - 0.08, WALL_H / 2 - PLATE_H / 2, sz, matOldStud);
+  });
+
+  // Brown wood exterior door (matches Photo 5: upper glass pane, lower horizontal slats)
+  const extDoorGrp = new THREE.Group();
+  const extDoorCz = (EXT_DOOR.z0 + EXT_DOOR.z1) / 2;
+  extDoorGrp.position.set(-0.04, 0, extDoorCz);
+  extWallGrp.add(extDoorGrp);
+
+  const extDoorW = EXT_DOOR.z1 - EXT_DOOR.z0;
+  const extDoorH = EXT_DOOR.h;
+  const matExtDoor = new THREE.MeshStandardMaterial({ color: 0x8b5d41, roughness: 0.8 });
+  const matExtDoorPanel = new THREE.MeshStandardMaterial({ color: 0x734930, roughness: 0.85 });
+
+  // Outer brown trim / jamb casing (both sides)
+  addBox(extDoorGrp, 0.44, extDoorH + 0.16, 0.22, 0, extDoorH / 2, -extDoorW / 2, matTrimBrown);
+  addBox(extDoorGrp, 0.44, extDoorH + 0.16, 0.22, 0, extDoorH / 2, extDoorW / 2, matTrimBrown);
+  addBox(extDoorGrp, 0.44, 0.22, extDoorW + 0.42, 0, extDoorH + 0.06, 0, matTrimBrown);
+
+  // Lower solid wood section (y: 0..3.5) with horizontal slat grooves
+  addBox(extDoorGrp, 0.14, 3.5, extDoorW - 0.18, 0, 1.75, 0, matExtDoor);
+  [0.55, 1.25, 1.95, 2.65].forEach((gy) => {
+    addBox(extDoorGrp, 0.16, 0.06, extDoorW - 0.26, 0, gy, 0, matExtDoorPanel, false, false);
+  });
+  // Upper side stiles & top rail framing glass window (y: 3.5..6.67)
+  addBox(extDoorGrp, 0.14, extDoorH - 3.5, 0.42, 0, 3.5 + (extDoorH - 3.5) / 2, -extDoorW / 2 + 0.3, matExtDoor);
+  addBox(extDoorGrp, 0.14, extDoorH - 3.5, 0.42, 0, 3.5 + (extDoorH - 3.5) / 2, extDoorW / 2 - 0.3, matExtDoor);
+  addBox(extDoorGrp, 0.14, 0.45, extDoorW - 0.18, 0, extDoorH - 0.225, 0, matExtDoor);
+  // Glass pane + subtle horizontal divider bar
+  const extDoorGlass = new THREE.Mesh(new THREE.PlaneGeometry(extDoorW - 1.0, extDoorH - 3.95), matGlass);
+  extDoorGlass.rotation.y = Math.PI / 2;
+  extDoorGlass.position.set(0, 3.5 + (extDoorH - 3.95) / 2, 0);
+  extDoorGrp.add(extDoorGlass);
+  addBox(extDoorGrp, 0.1, 0.07, extDoorW - 0.96, 0, 3.5 + (extDoorH - 3.95) / 2, 0, matTrimBrown, false, false);
+  // Door handle (right/far side viewing from outside, near garage front)
+  const extKnobGeo = new THREE.SphereGeometry(0.09, 12, 12);
+  [-0.14, 0.14].forEach((ox) => {
+    const k = new THREE.Mesh(extKnobGeo, matMetal);
+    k.position.set(ox, 3.15, extDoorW / 2 - 0.32);
+    extDoorGrp.add(k);
+  });
+
+  // Ribbed metal exterior awning above the exterior garage door (-X side, Photo 5)
+  const doorAwning = new THREE.Mesh(new THREE.PlaneGeometry(extDoorW + 1.2, 2.0), matAwning);
+  doorAwning.rotation.order = 'YXZ';
+  doorAwning.rotation.y = -Math.PI / 2;
+  doorAwning.rotation.x = -Math.PI * 0.26;
+  doorAwning.position.set(-0.88, extDoorH + 0.56, 0);
+  doorAwning.castShadow = true;
+  extDoorGrp.add(doorAwning);
+  const dCheekShape = new THREE.Shape();
+  dCheekShape.moveTo(0, 0);
+  dCheekShape.lineTo(1.45, -1.05);
+  dCheekShape.lineTo(0, -1.05);
+  dCheekShape.closePath();
+  const dCheekGeo = new THREE.ShapeGeometry(dCheekShape);
+  [-(extDoorW + 1.2) / 2, (extDoorW + 1.2) / 2].forEach((oz) => {
+    const c = new THREE.Mesh(dCheekGeo, matAwning);
+    c.rotation.y = Math.PI;
+    c.position.set(-0.18, extDoorH + 1.22, oz);
+    extDoorGrp.add(c);
+  });
+
+  // Small concrete landing pad outside the exterior garage door
+  addBox(extWallGrp, 4.2, 0.22, 4.6, -2.25, -0.09, extDoorCz, matConcrete, false, true);
+
+  // Full-height existing garage back wall continuation past the 17' wall (z=0, x:[17..25])
+  const BACK_EXT_X0 = ROOM_L;
+  const BACK_EXT_LEN = GARAGE_W - ROOM_L; // 8'-0" (x: 17..25)
+  const backExtGrp = new THREE.Group();
+  backExtGrp.position.set(BACK_EXT_X0, 0, 0);
+  gGarage.add(backExtGrp);
+  addBox(backExtGrp, BACK_EXT_LEN, WALL_H, 0.08, BACK_EXT_LEN / 2, WALL_H / 2, -0.18, matT111);
+  addBox(backExtGrp, BACK_EXT_LEN, WALL_H, 0.06, BACK_EXT_LEN / 2, WALL_H / 2, -0.11, matOldPlanks);
+  addBox(backExtGrp, BACK_EXT_LEN, PLATE_H, STUD_D, BACK_EXT_LEN / 2, PLATE_H / 2, STUD_D / 2 - 0.08, matOldStud);
+  addBox(backExtGrp, BACK_EXT_LEN, PLATE_H * 2, STUD_D, BACK_EXT_LEN / 2, WALL_H - PLATE_H, STUD_D / 2 - 0.08, matOldStud);
+  for (let x = 0; x <= BACK_EXT_LEN + 0.01; x += 16 / 12) {
+    const sx = Math.min(x, BACK_EXT_LEN - STUD_W / 2);
+    addBox(backExtGrp, STUD_W, WALL_H - 3 * PLATE_H, STUD_D, sx, WALL_H / 2 - PLATE_H / 2, STUD_D / 2 - 0.08, matOldStud);
+  }
+
+  // =========================================================================
+  // Existing Main Header Beam & 2 Vertical Support Posts (REMAIN!)
+  // =========================================================================
+  // Main header beam spans full 25' garage width along z=12
+  addBox(gBeams, GARAGE_W, 0.7, 0.44, GARAGE_W / 2, WALL_H + 0.1, ROOM_W, matAgedTimber);
+  // Two vertical support posts that remain inside the new wall with door
+  POST_XS.forEach((px) => {
+    addBox(gBeams, POST_SIZE, WALL_H - 0.25, POST_SIZE, px, (WALL_H - 0.25) / 2, ROOM_W, matAgedTimber);
+    // Metal base bracket plate
+    addBox(gBeams, POST_SIZE + 0.08, 0.08, POST_SIZE + 0.08, px, 0.04, ROOM_W, matMetal);
+  });
+
+  // =========================================================================
+  // New 2x4 Interior Walls (z=12 with Door, x=17 next to Door)
+  // =========================================================================
+  const wz = ROOM_W; // 12
+  const wx = ROOM_L; // 17
+
+  // PT bottom sill plate on new 17' wall (split around door opening)
+  addBox(gFraming, DOOR.x0, PLATE_H, STUD_D, DOOR.x0 / 2, PLATE_H / 2, wz, matPT);
+  addBox(gFraming, ROOM_L - DOOR.x1, PLATE_H, STUD_D, (DOOR.x1 + ROOM_L) / 2, PLATE_H / 2, wz, matPT);
+  // Double top plate on new 17' wall
+  addBox(gFraming, ROOM_L, PLATE_H * 2, STUD_D, ROOM_L / 2, WALL_H - PLATE_H, wz, matPine);
+
+  // Studs on new 17' wall (16" O.C., skipping door & existing posts)
+  for (let x = STUD_W / 2; x <= ROOM_L; x += 16 / 12) {
+    if (x > DOOR.x0 - 0.1 && x < DOOR.x1 + 0.1) continue;
+    if (POST_XS.some((p) => Math.abs(x - p) < POST_SIZE * 0.6)) continue;
+    addBox(gFraming, STUD_W, WALL_H - 3 * PLATE_H, STUD_D, x, WALL_H / 2 - PLATE_H / 2, wz, matPine);
+  }
+  // King & jack studs + header over 36"x80" door opening
+  addBox(gFraming, STUD_W, WALL_H - 2 * PLATE_H, STUD_D, DOOR.x0 - STUD_W * 1.5, (WALL_H - 2 * PLATE_H) / 2, wz, matPine);
+  addBox(gFraming, STUD_W, DOOR.h, STUD_D, DOOR.x0 - STUD_W * 0.5, DOOR.h / 2, wz, matPine);
+  addBox(gFraming, STUD_W, WALL_H - 2 * PLATE_H, STUD_D, DOOR.x1 + STUD_W * 1.5, (WALL_H - 2 * PLATE_H) / 2, wz, matPine);
+  addBox(gFraming, STUD_W, DOOR.h, STUD_D, DOOR.x1 + STUD_W * 0.5, DOOR.h / 2, wz, matPine);
+  addBox(gFraming, DOOR.x1 - DOOR.x0 + STUD_W * 2, 0.45, STUD_D, (DOOR.x0 + DOOR.x1) / 2, DOOR.h + 0.225, wz, matPine);
+  // Cripple stud above door header
+  addBox(gFraming, STUD_W, WALL_H - 2 * PLATE_H - (DOOR.h + 0.45), STUD_D, (DOOR.x0 + DOOR.x1) / 2, (DOOR.h + 0.45 + WALL_H - 2 * PLATE_H) / 2, wz, matPine);
+
+  // Door assembly — HINGED ON RIGHT (x=DOOR.x1), HANDLE ON LEFT (x=DOOR.x0)
+  // Negative Y rotation swings door INWARD (-Z) toward the 12' wall (x=17)
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(DOOR.x1, 0, wz);
+  gFraming.add(doorPivot);
+
+  const doorW = DOOR.x1 - DOOR.x0;
+  const doorH = DOOR.h - 0.04;
+  // Door jamb / casing trim (static)
+  addBox(gFraming, 0.14, DOOR.h + 0.1, STUD_D + 0.14, DOOR.x0, DOOR.h / 2, wz, matDoor);
+  addBox(gFraming, 0.14, DOOR.h + 0.1, STUD_D + 0.14, DOOR.x1, DOOR.h / 2, wz, matDoor);
+  addBox(gFraming, doorW + 0.28, 0.14, STUD_D + 0.14, (DOOR.x0 + DOOR.x1) / 2, DOOR.h + 0.04, wz, matDoor);
+
+  // Door leaf (local x from -doorW to 0)
+  addBox(doorPivot, doorW - 0.08, doorH, 0.14, -doorW / 2, doorH / 2 + 0.02, 0, matDoor);
+  // 6 recessed panels both sides
+  [-0.075, 0.075].forEach((oz) => {
+    [[-0.7, 5.4, 0.75, 1.0], [0.7, 5.4, 0.75, 1.0],
+     [-0.7, 3.6, 0.75, 1.55], [0.7, 3.6, 0.75, 1.55],
+     [-0.7, 1.5, 0.75, 1.55], [0.7, 1.5, 0.75, 1.55]].forEach(([px, py, pw, ph]) => {
+      addBox(doorPivot, pw, ph, 0.025, -doorW / 2 + px, py, oz, matDoorPanel, false, false);
+    });
+  });
+  // Doorknob on LEFT side (local x = -doorW + 0.28)
+  const knobGeo = new THREE.SphereGeometry(0.11, 14, 14);
+  [-0.17, 0.17].forEach((oz) => {
+    const k = new THREE.Mesh(knobGeo, matMetal);
+    k.position.set(-doorW + 0.28, 3.0, oz);
+    doorPivot.add(k);
+  });
+
+  // New 12' wall (x=17, z:[0..12])
+  addBox(gFraming, STUD_D, PLATE_H, ROOM_W, wx, PLATE_H / 2, ROOM_W / 2, matPT);
+  addBox(gFraming, STUD_D, PLATE_H * 2, ROOM_W, wx, WALL_H - PLATE_H, ROOM_W / 2, matPine);
+  for (let z = STUD_W / 2; z <= ROOM_W; z += 16 / 12) {
+    addBox(gFraming, STUD_D, WALL_H - 3 * PLATE_H, STUD_W, wx, WALL_H / 2 - PLATE_H / 2, z, matPine);
+  }
+
+  // =========================================================================
+  // Ceiling Joists (2x6 spanning 12' along Z at 16" O.C. — NO center beam)
+  // =========================================================================
+  for (let x = STUD_W / 2; x <= ROOM_L; x += 16 / 12) {
+    addBox(gJoists, STUD_W, JOIST_H, ROOM_W + 0.1, x, WALL_H + JOIST_H / 2, ROOM_W / 2, matPine);
+  }
+  // Rim joists along z=0 and z=12
+  addBox(gJoists, ROOM_L, JOIST_H, STUD_W, ROOM_L / 2, WALL_H + JOIST_H / 2, 0, matPine);
+
+  // =========================================================================
+  // Insulation Layer (All 4 Walls + Ceiling)
+  // =========================================================================
+  // Back existing wall (z=0)
+  addRectWithHole(gInsul, BACK_WIN.x0, BACK_WIN.x1, BACK_WIN.y0, BACK_WIN.y1, ROOM_L, WALL_H - PLATE_H * 2, 0.22, placeBackZ(0.06), matInsul);
+  // Side existing wall (x=0)
+  addRectWithHole(gInsul, SIDE_WIN.z0, SIDE_WIN.z1, SIDE_WIN.y0, SIDE_WIN.y1, ROOM_W, WALL_H - PLATE_H * 2, 0.22, placeSideX(0.06), matInsul);
+  // New 17' wall (z=12)
+  addRectWithHole(gInsul, DOOR.x0, DOOR.x1, 0, DOOR.h + 0.45, ROOM_L, WALL_H - PLATE_H * 2, 0.22, placeBackZ(wz), matInsul);
+  // New 12' wall (x=17)
+  addBox(gInsul, 0.22, WALL_H - PLATE_H * 2, ROOM_W - 0.1, wx, (WALL_H - PLATE_H * 2) / 2, ROOM_W / 2, matInsul, false, false);
+  // Ceiling insulation
+  addBox(gInsul, ROOM_L - 0.1, 0.28, ROOM_W - 0.1, ROOM_L / 2, WALL_H + 0.18, ROOM_W / 2, matInsul, false, false);
+
+  // =========================================================================
+  // OSB Sheathing Layers (7/16" unpainted)
+  // =========================================================================
+  // Interior OSB — ALL 4 walls (existing walls: inside only!)
+  addRectWithHole(gOsbIn, BACK_WIN.x0, BACK_WIN.x1, BACK_WIN.y0, BACK_WIN.y1, ROOM_L, WALL_H, OSB_T, placeBackZ(0.24), matOSB);
+  addRectWithHole(gOsbIn, SIDE_WIN.z0, SIDE_WIN.z1, SIDE_WIN.y0, SIDE_WIN.y1, ROOM_W, WALL_H, OSB_T, placeSideX(0.24), matOSB);
+  addRectWithHole(gOsbIn, DOOR.x0, DOOR.x1, 0, DOOR.h, ROOM_L, WALL_H, OSB_T, placeBackZ(wz - STUD_D / 2 - OSB_T / 2), matOSB);
+  addBox(gOsbIn, OSB_T, WALL_H, ROOM_W, wx - STUD_D / 2 - OSB_T / 2, WALL_H / 2, ROOM_W / 2, matOSB);
+
+  // Exterior OSB — 2 NEW walls only (garage-facing side)
+  addRectWithHole(gOsbExt, DOOR.x0, DOOR.x1, 0, DOOR.h, ROOM_L, WALL_H, OSB_T, placeBackZ(wz + STUD_D / 2 + OSB_T / 2), matOSB);
+  addBox(gOsbExt, OSB_T, WALL_H, ROOM_W, wx + STUD_D / 2 + OSB_T / 2, WALL_H / 2, ROOM_W / 2, matOSB);
+
+  // Ceiling underside OSB
+  addBox(gOsbCeil, ROOM_L, OSB_T, ROOM_W, ROOM_L / 2, WALL_H - OSB_T / 2, ROOM_W / 2, matOSB);
+
+  // =========================================================================
+  // Dimension Sprites / Labels
+  // =========================================================================
+  function makeLabel(text, x, y, z, color) {
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, sans-serif';
+    const tw = ctx.measureText(text).width;
+    c.width = tw + 28;
+    c.height = 46;
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.86)';
+    ctx.strokeStyle = color || '#f59e0b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(2, 2, c.width - 4, c.height - 4, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, c.width / 2, c.height / 2 + 1);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+    sp.position.set(x, y, z);
+    sp.scale.set(c.width / 82, c.height / 82, 1);
+    sp.renderOrder = 10;
+    gLabels.add(sp);
+    return sp;
+  }
+  makeLabel("17'-0\" NEW WALL (WITH DOOR)", 8.5, 9.6, 13.0, '#f59e0b');
+  makeLabel("12'-0\" NEW WALL", 18.2, 9.2, 6.0, '#f59e0b');
+  makeLabel("17'-0\" EXISTING EXT. WALL", 8.5, 9.4, -0.8, '#60a5fa');
+  makeLabel("12'-0\" EXISTING EXT. WALL", -1.2, 9.2, 6.0, '#60a5fa');
+  makeLabel("2 POSTS + HEADER REMAIN", 8.2, 10.7, 12.0, '#34d399');
+  makeLabel("WINDOW ~12\" FROM CORNER", 14.5, 7.6, -0.5, '#60a5fa');
+  makeLabel("36\"×80\" DOOR (HANDLE LEFT)", 14.1, 4.0, 13.8, '#fbbf24');
+  const extDoorLabel = makeLabel("EXISTING GARAGE EXT. DOOR", -1.4, 8.9, 15.0, '#94a3b8');
+  makeLabel("25'×25' GARAGE", 21.0, 1.0, 19.5, '#94a3b8');
+
+  // =========================================================================
+  // Camera Presets & Door Animation
+  // =========================================================================
+  const VIEWS = {
+    garage:   { pos: [26.5, 13.5, 25.5], target: [8.8, 3.6, 6.8] },
+    bid:      { pos: [-11.5, 15.0, 23.5], target: [8.5, 3.5, 6.0] },
+    inside:   { pos: [4.2, 5.2, 5.8],    target: [14.8, 3.8, 10.2] },
+    top:      { pos: [9.5, 31.0, 9.5],   target: [9.5, 0.0, 9.4] },
+    exterior: { pos: [-16.0, 6.2, 14.2], target: [0.0, 3.6, 10.0] }
+  };
+
+  let camAnim = null;
+  function goToView(name) {
+    const v = VIEWS[name];
+    if (!v) return;
+    camAnim = {
+      t: 0,
+      p0: camera.position.clone(),
+      p1: new THREE.Vector3(...v.pos),
+      t0: controls.target.clone(),
+      t1: new THREE.Vector3(...v.target)
+    };
+  }
+  camera.position.set(...VIEWS.garage.pos);
+  controls.target.set(...VIEWS.garage.target);
+  controls.update();
+
+  let doorOpen = false;
+  let targetDoorRot = 0;
+  document.getElementById('btn-door').addEventListener('click', (e) => {
+    doorOpen = !doorOpen;
+    targetDoorRot = doorOpen ? -1.42 : 0; // swings inward (-Z) toward 12' wall
+    e.currentTarget.textContent = doorOpen ? 'Close Door' : 'Open Door';
+  });
+
+  // Layer checkboxes binding
+  const LAYER_MAP = [
+    ['chk-garage', gGarage],
+    ['chk-beams', gBeams],
+    ['chk-framing', gFraming],
+    ['chk-joists', gJoists],
+    ['chk-insul', gInsul],
+    ['chk-osb-in', gOsbIn],
+    ['chk-osb-ext', gOsbExt],
+    ['chk-osb-ceil', gOsbCeil],
+    ['chk-labels', gLabels]
+  ];
+  function syncLayersFromCheckboxes() {
+    LAYER_MAP.forEach(([id, grp]) => {
+      grp.visible = document.getElementById(id).checked;
+    });
+    extDoorLabel.visible = gGarage.visible && gLabels.visible;
+  }
+  LAYER_MAP.forEach(([id]) => {
+    document.getElementById(id).addEventListener('change', syncLayersFromCheckboxes);
+  });
+  syncLayersFromCheckboxes();
+
+  // Construction stage presets
+  const STAGES = {
+    1: { framing: false, joists: false, insul: false, osbIn: false, osbExt: false, osbCeil: false },
+    2: { framing: true,  joists: true,  insul: false, osbIn: false, osbExt: false, osbCeil: false },
+    3: { framing: true,  joists: true,  insul: true,  osbIn: false, osbExt: false, osbCeil: false },
+    4: { framing: true,  joists: true,  insul: true,  osbIn: true,  osbExt: true,  osbCeil: true  }
+  };
+  function applyStage(n) {
+    const s = STAGES[n];
+    document.getElementById('chk-framing').checked = s.framing;
+    document.getElementById('chk-joists').checked = s.joists;
+    document.getElementById('chk-insul').checked = s.insul;
+    document.getElementById('chk-osb-in').checked = s.osbIn;
+    document.getElementById('chk-osb-ext').checked = s.osbExt;
+    document.getElementById('chk-osb-ceil').checked = s.osbCeil;
+    syncLayersFromCheckboxes();
+    document.querySelectorAll('.stage-btn').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.stage) === n);
+    });
+  }
+  document.querySelectorAll('.stage-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyStage(Number(btn.dataset.stage)));
+  });
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => goToView(btn.dataset.view));
+  });
+
+  // Drawer toggle
+  const drawer = document.getElementById('drawer');
+  document.getElementById('drawer-toggle').addEventListener('click', () => {
+    drawer.classList.toggle('collapsed');
+  });
+
+  // OBJ export
+  document.getElementById('btn-export-obj').addEventListener('click', () => {
+    if (!THREE.OBJExporter) return;
+    const exporter = new THREE.OBJExporter();
+    const exportGroup = new THREE.Group();
+    [gExisting, gBeams, gFraming, gJoists, gInsul, gOsbIn, gOsbExt, gOsbCeil].forEach((g) => {
+      if (g.visible) exportGroup.add(g.clone(true));
+    });
+    const objText = exporter.parse(exportGroup);
+    const blob = new Blob([objText], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'garage_room_17x12.obj';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  // Resize & Animate
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  let last = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+
+    if (camAnim) {
+      camAnim.t = Math.min(camAnim.t + dt * 1.9, 1);
+      const k = 1 - Math.pow(1 - camAnim.t, 3);
+      camera.position.lerpVectors(camAnim.p0, camAnim.p1, k);
+      controls.target.lerpVectors(camAnim.t0, camAnim.t1, k);
+      if (camAnim.t >= 1) camAnim = null;
+    }
+
+    // Smooth door swing
+    doorPivot.rotation.y += (targetDoorRot - doorPivot.rotation.y) * Math.min(dt * 8, 1);
+
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate(performance.now());
+})();
+</script>
+</body>
+</html>
